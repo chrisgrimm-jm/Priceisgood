@@ -35,26 +35,6 @@
     padding:0 40px 46px;
   }
 
-  /* ---------- Round banner ---------- */
-  #banner{
-    display:flex;align-items:center;gap:18px;
-    padding:10px 34px;
-    background:linear-gradient(#e4002b,#a80020);
-    border:5px solid var(--gold);
-    border-radius:14px;
-    box-shadow:0 0 0 3px #061033, 0 10px 30px rgba(0,0,0,.55);
-  }
-  #banner .title{
-    color:#fff;font-size:34px;letter-spacing:2px;
-    text-shadow:0 3px 0 #000, 0 0 14px rgba(0,0,0,.6);
-    text-transform:uppercase;
-  }
-  #banner .round{
-    color:var(--gold);font-size:34px;letter-spacing:1px;
-    text-shadow:0 3px 0 #000;
-    padding-left:18px;border-left:4px solid rgba(255,255,255,.35);
-  }
-
   /* ---------- Podium row ---------- */
   #row{
     display:flex;align-items:flex-end;justify-content:center;
@@ -153,10 +133,6 @@
   <div id="offline">● connecting…</div>
   <div id="waiting">Waiting for host to start a game…<br><span style="font-size:13px;opacity:.7">(topic set via ?topic=… in the URL)</span></div>
   <div id="stage">
-    <div id="banner">
-      <span class="title">The Price Is Good</span>
-      <span class="round" id="roundLabel">ROUND 1</span>
-    </div>
     <div id="row"></div>
   </div>
 
@@ -171,8 +147,6 @@
   var offlineEl = document.getElementById('offline');
   var waitingEl = document.getElementById('waiting');
   var rowEl     = document.getElementById('row');
-  var roundEl   = document.getElementById('roundLabel');
-  var bannerEl  = document.getElementById('banner');
   var stageEl   = document.getElementById('stage');
 
   var COLORS = ['red','blue','yellow','green','orange','purple'];
@@ -199,12 +173,15 @@
     }
   }
 
-  function pips(n){
-    // up to 5 star pips, then a numeric count
+  function pips(n, totalRounds){
+    // One star slot per round (filled = wins), up to 8. Past 8, show a numeral to the side.
+    var CAP = 8;
+    if(n > CAP){
+      return '<span class="pip">⭐</span><span class="count">×'+n+'</span>';
+    }
+    var slots = Math.min(Math.max(totalRounds||1, n), CAP);
     var out = '';
-    var stars = Math.min(n,5);
-    for(var i=0;i<5;i++){ out += '<span class="pip'+(i<stars?'':' off')+'">⭐</span>'; }
-    if(n>5) out += '<span class="count">×'+n+'</span>';
+    for(var i=0;i<slots;i++){ out += '<span class="pip'+(i<n?'':' off')+'">⭐</span>'; }
     return out;
   }
 
@@ -215,8 +192,6 @@
       return;
     }
     waitingEl.style.display = 'none';
-    roundEl.textContent = 'ROUND ' + (state.round || 1);
-    bannerEl.style.display = state.showBanner === false ? 'none' : 'flex';
 
     // ---- layout (global size / spacing / vertical position) ----
     var L = state.layout || {};
@@ -244,7 +219,7 @@
 
       var wins = document.createElement('div');
       wins.className = 'wins';
-      wins.innerHTML = pips(c.wins || 0);
+      wins.innerHTML = pips(c.wins || 0, state.totalRounds);
 
       pod.appendChild(plate);
       pod.appendChild(disp);

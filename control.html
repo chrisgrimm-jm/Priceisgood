@@ -114,13 +114,6 @@
   <div class="card">
     <h2>Game</h2>
     <div class="toolbar">
-      <div class="roundbox">
-        <span style="color:var(--dim);font-size:12px;">ROUND</span>
-        <button class="btn-ghost btn-sm" id="roundMinus">–</button>
-        <span class="rnum" id="rnum">1</span>
-        <button class="btn-ghost btn-sm" id="roundPlus">+</button>
-      </div>
-      <div class="spacer"></div>
       <div style="display:flex;align-items:center;gap:8px;">
         <label style="margin:0;">Contestants</label>
         <select id="count" style="width:auto;">
@@ -128,12 +121,22 @@
           <option>5</option><option>6</option>
         </select>
       </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <label style="margin:0;">Rounds</label>
+        <select id="rounds" style="width:auto;">
+          <option>1</option><option>2</option><option selected>3</option><option>4</option>
+          <option>5</option><option>6</option><option>7</option><option>8</option>
+        </select>
+      </div>
+      <div class="spacer"></div>
       <button class="btn-gold" id="hideBids">Hide Bids</button>
+      <button class="btn-blue" id="clearAll">Clear Bids</button>
       <button class="btn-red" id="undo" disabled>↶ Undo</button>
       <button class="btn-ghost" id="reset">Reset Game</button>
     </div>
     <div class="hint">
-      <b>Hide Bids</b> shows <code>$---</code> on the overlay for a dramatic reveal. <b>Undo</b> steps back through every change you pushed.
+      <b>Rounds</b> sets how many win-slots (stars) show under each contestant. <b>Hide Bids</b> shows <code>$---</code> for a dramatic reveal.
+      <b>Clear Bids</b> wipes everyone's bid + winner mark for the next round (keeps names &amp; wins). <b>Undo</b> steps back through every change.
     </div>
   </div>
 
@@ -147,7 +150,7 @@
       </div>
       <div>
         <label>Spacing Between — <b id="gapVal">26px</b></label>
-        <input type="range" id="gap" min="0" max="160" step="1" value="26">
+        <input type="range" id="gap" min="0" max="500" step="1" value="26">
       </div>
       <div>
         <label>Distance From Bottom — <b id="bottomVal">46px</b></label>
@@ -179,7 +182,7 @@
     displayUrl: document.getElementById('displayUrl'),
     players: document.getElementById('players'),
     count: document.getElementById('count'),
-    rnum: document.getElementById('rnum'),
+    rounds: document.getElementById('rounds'),
     hideBids: document.getElementById('hideBids'),
     undo: document.getElementById('undo'),
   };
@@ -187,7 +190,7 @@
   // ---------- persistent local state ----------
   var LSKEY = 'pir-control-v1';
   var state = {
-    round: 1,
+    totalRounds: 3,
     hideBids: false,
     layout: { scale:100, gap:26, bottom:46 },
     contestants: []
@@ -328,9 +331,14 @@
   }
 
   // ---------- controls ----------
-  document.getElementById('roundPlus').onclick=function(){ state.round++; els.rnum.textContent=state.round; pushState(true); };
-  document.getElementById('roundMinus').onclick=function(){ state.round=Math.max(1,state.round-1); els.rnum.textContent=state.round; pushState(true); };
   els.count.onchange=function(){ setCount(els.count.value); renderPlayers(); pushState(true); };
+  els.rounds.onchange=function(){ state.totalRounds=parseInt(els.rounds.value,10)||3; pushState(true); };
+
+  document.getElementById('clearAll').onclick=function(){
+    state.contestants.forEach(function(c){ c.bid=''; c.winner=false; });
+    renderPlayers(); pushState(true);
+    setStatus('bids cleared for next round','ok');
+  };
 
   // global layout sliders
   function bindLayout(id, key, unit){
@@ -363,7 +371,7 @@
     migrate();
     els.undo.disabled = history.length===0;
     // reflect in UI
-    els.rnum.textContent=state.round;
+    els.rounds.value=String(state.totalRounds||3);
     els.count.value=String(state.contestants.length);
     els.hideBids.textContent = state.hideBids?'Reveal Bids':'Hide Bids';
     syncLayoutUI();
@@ -377,9 +385,8 @@
   document.getElementById('reset').onclick=function(){
     if(!confirm('Reset the whole game? This clears bids, wins, and rounds.')) return;
     history.push(lastPushed); els.undo.disabled=false;
-    state = { round:1, hideBids:false, layout:{ scale:100, gap:26, bottom:46 }, contestants:[] };
+    state = { totalRounds:parseInt(els.rounds.value,10)||3, hideBids:false, layout:{ scale:100, gap:26, bottom:46 }, contestants:[] };
     setCount(els.count.value);
-    els.rnum.textContent='1';
     els.hideBids.textContent='Hide Bids';
     syncLayoutUI();
     renderPlayers(); pushState(false);
@@ -397,6 +404,7 @@
   // ---------- boot ----------
   // fill in fields missing from older saved/undo states
   function migrate(){
+    if(state.totalRounds==null) state.totalRounds = 3;
     if(!state.layout) state.layout = { scale:100, gap:26, bottom:46 };
     if(state.layout.scale==null)  state.layout.scale=100;
     if(state.layout.gap==null)    state.layout.gap=26;
@@ -413,7 +421,7 @@
     if(saved){ try{ state = JSON.parse(saved); }catch(e){} }
     migrate();
     if(!state.contestants || !state.contestants.length){ setCount(4); }
-    els.rnum.textContent = state.round||1;
+    els.rounds.value = String(state.totalRounds||3);
     els.count.value = String(state.contestants.length);
     els.hideBids.textContent = state.hideBids?'Reveal Bids':'Hide Bids';
     syncLayoutUI();
