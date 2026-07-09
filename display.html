@@ -151,6 +151,73 @@
 
   var COLORS = ['red','blue','yellow','green','orange','purple'];
 
+  // ============ SOUND ENGINE (Web Audio, self-contained) ============
+  var AC = null;
+  function ac(){
+    if(!AC){ try{ AC = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ return null; } }
+    if(AC && AC.state === 'suspended'){ AC.resume(); }
+    return AC;
+  }
+  // Unlock audio on any interaction (needed only in a normal browser preview; OBS autoplays).
+  ['pointerdown','keydown','touchstart'].forEach(function(ev){
+    window.addEventListener(ev, function(){ if(AC && AC.state==='suspended') AC.resume(); });
+  });
+
+  // one oscillator "voice" with a gain envelope; optional pitch bend + lowpass
+  function tone(o){
+    var c = ac(); if(!c) return;
+    var t0 = c.currentTime + (o.delay||0);
+    var dur = o.dur||0.3;
+    var vol = (o.vol==null?0.3:o.vol);
+    var osc = c.createOscillator();
+    var g   = c.createGain();
+    osc.type = o.type||'sine';
+    osc.frequency.setValueAtTime(o.freq, t0);
+    if(o.toFreq){ osc.frequency.exponentialRampToValueAtTime(o.toFreq, t0+dur); }
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0+(o.attack||0.01));
+    g.gain.exponentialRampToValueAtTime(0.0001, t0+dur);
+    if(o.filter){
+      var f = c.createBiquadFilter(); f.type='lowpass'; f.frequency.value=o.filter;
+      osc.connect(f); f.connect(g);
+    } else { osc.connect(g); }
+    g.connect(c.destination);
+    osc.start(t0); osc.stop(t0+dur+0.05);
+  }
+
+  function playBuzzer(){   // harsh, low, dissonant — "you're wrong"
+    tone({type:'sawtooth', freq:110, dur:0.95, vol:0.34, filter:1100, attack:0.008});
+    tone({type:'sawtooth', freq:117, dur:0.95, vol:0.26, filter:1100, attack:0.008});
+  }
+  function ding(freq, delay){   // one bright bell strike (inharmonic partials, fast decay)
+    tone({type:'sine', freq:freq,      dur:0.55, vol:0.36, delay:delay, attack:0.004});
+    tone({type:'sine', freq:freq*2.01, dur:0.42, vol:0.16, delay:delay, attack:0.004});
+    tone({type:'sine', freq:freq*2.76, dur:0.30, vol:0.09, delay:delay, attack:0.004});
+  }
+  function playBell(){     // ding-ding-ding-ding
+    for(var i=0;i<4;i++){ ding(1046.5, i*0.19); }
+  }
+  function playAww(){      // sad trombone — three descending notes + a bent "waaah"
+    var notes=[262,247,233];
+    notes.forEach(function(f,i){ tone({type:'sawtooth', freq:f, dur:0.30, vol:0.28, delay:i*0.33, filter:1500, attack:0.03}); });
+    tone({type:'sawtooth', freq:220, toFreq:150, dur:0.95, vol:0.30, delay:0.99, filter:1400, attack:0.03});
+  }
+  function playKlaxon(){   // "ah-ooo-gah" x2
+    var seq=[{f:311,d:0.17},{f:466,d:0.30},{f:311,d:0.17},{f:466,d:0.38}], t=0;
+    seq.forEach(function(s){ tone({type:'sawtooth', freq:s.f, dur:s.d, vol:0.32, delay:t, filter:1700, attack:0.02}); t+=s.d; });
+  }
+  function playSound(name){
+    try{
+      if(name==='buzzer') playBuzzer();
+      else if(name==='bell') playBell();
+      else if(name==='aww') playAww();
+      else if(name==='klaxon') playKlaxon();
+      else return;
+      console.log('[sound] '+name);
+    }catch(e){ console.log('[sound-error] '+e); }
+  }
+  // ============ end sound engine ============
+
   // ---- render a dollar amount as illuminated block digits ----
   function renderDigits(displayEl, bid, hidden){
     displayEl.innerHTML = '';
@@ -230,18 +297,31 @@
 
   // ---------- ntfy SSE subscription ----------
   var es = null;
+  // Sounds are armed ~1.5s after each (re)connect, so the historical "replay burst"
+  // ntfy sends on connect can't fire a buzzer when the OBS source loads/reconnects.
+  // (Time-based clock comparison is avoided — browser vs server clocks can differ.)
+  var soundArmed = false, armTimer = null;
+  function armSounds(){ soundArmed=false; clearTimeout(armTimer); armTimer=setTimeout(function(){ soundArmed=true; }, 1500); }
+  var seenSound = {};   // ntfy message id -> true, so one message can only fire once (dedupes reconnect replays)
   function connect(){
     if(!topic){ waitingEl.style.display='block'; return; }
     var url = 'https://ntfy.sh/' + encodeURIComponent(topic) + '/sse?since=30m';
     offlineEl.textContent = '● connecting…';
     es = new EventSource(url);
-    es.onopen = function(){ offlineEl.textContent='● live'; offlineEl.style.background='#27ae60'; };
+    es.onopen = function(){ offlineEl.textContent='● live'; offlineEl.style.background='#27ae60'; armSounds(); };
     es.onmessage = function(ev){
       try{
         var data = JSON.parse(ev.data);
         if(!data.message) return;
-        var state = JSON.parse(data.message);
-        render(state);
+        var payload = JSON.parse(data.message);
+        if(payload && payload.__sound){
+          var mid = data.id;
+          if(mid && seenSound[mid]) return;             // this exact message already handled
+          if(mid) seenSound[mid] = true;
+          if(soundArmed) playSound(payload.__sound);    // unarmed (cold-load replay) stays silent but marked seen
+          return;
+        }
+        render(payload);
       }catch(e){ /* ignore keepalives / malformed */ }
     };
     es.onerror = function(){

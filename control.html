@@ -140,6 +140,21 @@
     </div>
   </div>
 
+  <!-- Sounds -->
+  <div class="card">
+    <h2>Sounds <span style="text-transform:none;color:var(--dim);font-weight:400;">— play through the OBS display (into your stream)</span></h2>
+    <div class="toolbar">
+      <button class="btn-gold" id="sndBell">🔔 Bell (Win)</button>
+      <button class="btn-red" id="sndBuzzer">🚫 Buzzer (All Wrong)</button>
+      <button class="btn-ghost" id="sndAww">😢 Aww</button>
+      <button class="btn-blue" id="sndKlaxon">📣 Klaxon (Exact!)</button>
+    </div>
+    <div class="hint">
+      These play on the <b>display / OBS source</b> so they land in your stream mix. The <b>Bell</b> also fires automatically
+      when you <b>Mark Round Winner</b>. (First time testing in a plain browser tab, click the display page once to unlock audio — OBS plays automatically.)
+    </div>
+  </div>
+
   <!-- Layout -->
   <div class="card">
     <h2>Layout <span style="text-transform:none;color:var(--dim);font-weight:400;">— fit the podiums to your OBS scene</span></h2>
@@ -257,6 +272,18 @@
   // small debounce so typing a bid doesn't spam ntfy
   function pushSoon(){ clearTimeout(pushTimer); pushTimer=setTimeout(function(){pushState(false);}, 350); }
 
+  // ---------- sound triggers (separate one-shot messages, not game state) ----------
+  var soundCounter = 0;
+  function sendSound(name){
+    var t = currentTopic();
+    if(!t){ setStatus('set a Game ID first','bad'); return; }
+    soundCounter++;
+    fetch('https://ntfy.sh/' + encodeURIComponent(t), {
+      method:'POST', body: JSON.stringify({ __sound:name, id:soundCounter })
+    }).then(function(res){ setStatus(res.ok ? ('♪ '+name) : 'sound failed ('+res.status+')', res.ok?'ok':'bad'); })
+      .catch(function(){ setStatus('network error','bad'); });
+  }
+
   // ---------- render contestant editor ----------
   function renderPlayers(){
     els.players.innerHTML='';
@@ -305,6 +332,7 @@
         state.contestants.forEach(function(x){x.winner=false;});
         c.winner=!was;
         renderPlayers(); pushState(true);
+        if(!was) sendSound('bell');   // fire the win bell only when marking a winner ON
       };
 
       // per-podium size + horizontal nudge
@@ -339,6 +367,12 @@
     renderPlayers(); pushState(true);
     setStatus('bids cleared for next round','ok');
   };
+
+  // sound buttons
+  document.getElementById('sndBell').onclick   = function(){ sendSound('bell'); };
+  document.getElementById('sndBuzzer').onclick = function(){ sendSound('buzzer'); };
+  document.getElementById('sndAww').onclick    = function(){ sendSound('aww'); };
+  document.getElementById('sndKlaxon').onclick = function(){ sendSound('klaxon'); };
 
   // global layout sliders
   function bindLayout(id, key, unit){
