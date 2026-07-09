@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Price Is Good</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{
+    min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 50% 0%, #12204f, #0d1117 60%);
+    color:#e6edf3;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    padding:24px;gap:26px;text-align:center;
+  }
+  h1{font-size:40px;color:#ffd200;text-shadow:0 3px 0 #000;letter-spacing:1px;}
+  h1 .em{font-size:44px;}
+  p{color:#8b98a5;max-width:460px;line-height:1.55;}
+  .cards{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;margin-top:6px;}
+  a.card{
+    text-decoration:none;color:#fff;width:230px;
+    background:#161b22;border:2px solid #2a3441;border-radius:14px;
+    padding:22px 20px;transition:border-color .15s,transform .08s;
+  }
+  a.card:hover{border-color:#ffd200;transform:translateY(-2px);}
+  a.card .big{font-size:20px;font-weight:800;margin-bottom:6px;}
+  a.card.host .big{color:#ffd200;}
+  a.card.disp .big{color:#4da3ff;}
+  a.card small{color:#8b98a5;font-size:12.5px;line-height:1.4;display:block;}
+  .foot{color:#5a6673;font-size:12px;margin-top:10px;}
+</style>
+</head>
+<body>
+  <h1><span class="em">🎯</span> The Price Is Good</h1>
+  <p>A Contestants'-Row bidding game for the podcast — a host control page and a transparent OBS overlay, synced live.</p>
+  <div class="cards">
+    <a class="card host" href="control.html">
+      <div class="big">🎛️ Host Control</div>
+      <small>Open this to run the game — set contestants, enter bids, track wins.</small>
+    </a>
+    <a class="card disp" href="display.html">
+      <div class="big">📺 Display / OBS</div>
+      <small>The overlay. Use the <b>Copy OBS Display URL</b> button on the host page for the correct link with your Game ID.</small>
+    </a>
+  </div>
+  <div class="foot">Jomboy Media · hosted on GitHub Pages</div>
+</body>
+</html>
