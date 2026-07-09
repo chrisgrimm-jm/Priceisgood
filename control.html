@@ -40,6 +40,11 @@
     border-radius:8px;padding:9px 11px;font-size:15px;width:100%;
   }
   input:focus,select:focus{outline:none;border-color:var(--gold);}
+  input[type=range]{width:100%;accent-color:var(--gold);padding:0;cursor:pointer;}
+  .adjust{display:flex;gap:12px;margin-top:12px;padding-top:10px;border-top:1px solid var(--edge);}
+  .adjust>div{flex:1;}
+  .adjust label{display:flex;justify-content:space-between;}
+  .adjust label b{color:var(--gold);}
   .row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;}
   .row>*{flex:1;min-width:120px;}
 
@@ -132,6 +137,29 @@
     </div>
   </div>
 
+  <!-- Layout -->
+  <div class="card">
+    <h2>Layout <span style="text-transform:none;color:var(--dim);font-weight:400;">— fit the podiums to your OBS scene</span></h2>
+    <div class="row">
+      <div>
+        <label>Podium Size — <b id="scaleVal">100%</b></label>
+        <input type="range" id="scale" min="40" max="180" step="1" value="100">
+      </div>
+      <div>
+        <label>Spacing Between — <b id="gapVal">26px</b></label>
+        <input type="range" id="gap" min="0" max="160" step="1" value="26">
+      </div>
+      <div>
+        <label>Distance From Bottom — <b id="bottomVal">46px</b></label>
+        <input type="range" id="bottom" min="0" max="500" step="2" value="46">
+      </div>
+    </div>
+    <div class="hint">
+      These size and space <b>all</b> podiums at once. To line up a single person, use that contestant's
+      <b>Size</b> and <b>Nudge ⟷</b> controls below.
+    </div>
+  </div>
+
   <!-- Contestants -->
   <div class="card">
     <h2>Contestants</h2>
@@ -161,12 +189,13 @@
   var state = {
     round: 1,
     hideBids: false,
+    layout: { scale:100, gap:26, bottom:46 },
     contestants: []
   };
   var history = [];   // stack of prior JSON snapshots for Undo
 
   function defaultContestant(i){
-    return { name:'Player '+(i+1), bid:'', wins:0, color:COLORS[i%COLORS.length], winner:false };
+    return { name:'Player '+(i+1), bid:'', wins:0, color:COLORS[i%COLORS.length], winner:false, scale:100, offsetX:0 };
   }
 
   function setCount(n){
@@ -275,7 +304,25 @@
         renderPlayers(); pushState(true);
       };
 
-      card.appendChild(top); card.appendChild(bidrow); card.appendChild(winsrow); card.appendChild(winBtn);
+      // per-podium size + horizontal nudge
+      var adj=document.createElement('div'); adj.className='adjust';
+      function slider(labelText, unit, key, min, max, def){
+        var wrap=document.createElement('div');
+        var lab=document.createElement('label');
+        var val=document.createElement('b');
+        var cur = (c[key]!=null?c[key]:def);
+        val.textContent = cur + unit;
+        lab.appendChild(document.createTextNode(labelText)); lab.appendChild(val);
+        var s=document.createElement('input'); s.type='range'; s.min=min; s.max=max; s.step='1'; s.value=cur;
+        s.oninput=function(){ c[key]=parseInt(s.value,10); val.textContent=c[key]+unit; pushSoon(); };
+        s.onchange=function(){ pushState(true); };
+        wrap.appendChild(lab); wrap.appendChild(s);
+        return wrap;
+      }
+      adj.appendChild(slider('Size ', '%', 'scale', 40, 180, 100));
+      adj.appendChild(slider('Nudge ⟷ ', 'px', 'offsetX', -600, 600, 0));
+
+      card.appendChild(top); card.appendChild(bidrow); card.appendChild(winsrow); card.appendChild(winBtn); card.appendChild(adj);
       els.players.appendChild(card);
     });
   }
@@ -284,6 +331,22 @@
   document.getElementById('roundPlus').onclick=function(){ state.round++; els.rnum.textContent=state.round; pushState(true); };
   document.getElementById('roundMinus').onclick=function(){ state.round=Math.max(1,state.round-1); els.rnum.textContent=state.round; pushState(true); };
   els.count.onchange=function(){ setCount(els.count.value); renderPlayers(); pushState(true); };
+
+  // global layout sliders
+  function bindLayout(id, key, unit){
+    var s=document.getElementById(id), v=document.getElementById(id+'Val');
+    s.oninput=function(){ state.layout[key]=parseInt(s.value,10); v.textContent=state.layout[key]+unit; pushSoon(); };
+    s.onchange=function(){ pushState(true); };
+  }
+  bindLayout('scale','scale','%');
+  bindLayout('gap','gap','px');
+  bindLayout('bottom','bottom','px');
+  function syncLayoutUI(){
+    var L=state.layout;
+    document.getElementById('scale').value=L.scale;   document.getElementById('scaleVal').textContent=L.scale+'%';
+    document.getElementById('gap').value=L.gap;        document.getElementById('gapVal').textContent=L.gap+'px';
+    document.getElementById('bottom').value=L.bottom;  document.getElementById('bottomVal').textContent=L.bottom+'px';
+  }
 
   els.hideBids.onclick=function(){
     state.hideBids=!state.hideBids;
@@ -297,11 +360,13 @@
     var prev = history.pop();
     lastPushed = null;                 // don't re-push this onto history
     state = JSON.parse(prev);
+    migrate();
     els.undo.disabled = history.length===0;
     // reflect in UI
     els.rnum.textContent=state.round;
     els.count.value=String(state.contestants.length);
     els.hideBids.textContent = state.hideBids?'Reveal Bids':'Hide Bids';
+    syncLayoutUI();
     renderPlayers();
     // push restored state (without adding to history)
     lastPushed = prev;
@@ -312,10 +377,11 @@
   document.getElementById('reset').onclick=function(){
     if(!confirm('Reset the whole game? This clears bids, wins, and rounds.')) return;
     history.push(lastPushed); els.undo.disabled=false;
-    state = { round:1, hideBids:false, contestants:[] };
+    state = { round:1, hideBids:false, layout:{ scale:100, gap:26, bottom:46 }, contestants:[] };
     setCount(els.count.value);
     els.rnum.textContent='1';
     els.hideBids.textContent='Hide Bids';
+    syncLayoutUI();
     renderPlayers(); pushState(false);
   };
 
@@ -329,14 +395,28 @@
   };
 
   // ---------- boot ----------
+  // fill in fields missing from older saved/undo states
+  function migrate(){
+    if(!state.layout) state.layout = { scale:100, gap:26, bottom:46 };
+    if(state.layout.scale==null)  state.layout.scale=100;
+    if(state.layout.gap==null)    state.layout.gap=26;
+    if(state.layout.bottom==null) state.layout.bottom=46;
+    (state.contestants||[]).forEach(function(c){
+      if(c.scale==null)   c.scale=100;
+      if(c.offsetX==null) c.offsetX=0;
+    });
+  }
+
   (function init(){
     loadTopic();
     var saved = localStorage.getItem(LSKEY);
     if(saved){ try{ state = JSON.parse(saved); }catch(e){} }
+    migrate();
     if(!state.contestants || !state.contestants.length){ setCount(4); }
     els.rnum.textContent = state.round||1;
     els.count.value = String(state.contestants.length);
     els.hideBids.textContent = state.hideBids?'Reveal Bids':'Hide Bids';
+    syncLayoutUI();
     renderPlayers();
     setStatus('ready — enter bids to go live', '');
   })();
